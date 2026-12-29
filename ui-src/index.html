@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChatGPT 力工调度与实时监控</title>
+  <style>
+/*__INLINE_CSS__*/
+  </style>
+</head>
+<body>
+  <div id="root" class="app-root">
+    <!-- 顶部全局头部 -->
+    <header class="hero-bar">
+      <div class="hero-left">
+        <div id="heroOrb" class="hero-orb">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M5 7L8.5 10L5 13M10.5 13H15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div class="hero-meta">
+          <div class="hero-title-row">
+            <h1 class="hero-title">ChatGPT 力工调度</h1>
+            <span id="authBadge" class="badge">检测中...</span>
+            <span id="convBadge" class="badge conv-badge">当前对话</span>
+          </div>
+          <p class="hero-sub">每个对话独立开关、模型与进度 · 互不干扰</p>
+        </div>
+      </div>
+
+      <div class="hero-right">
+        <label id="switchWrap" class="switch-wrap" title="开启或关闭自动委派给 ChatGPT 执行">
+          <span id="switchLabel" class="switch-label">已关闭</span>
+          <input id="enabledToggle" type="checkbox" class="switch-input" />
+          <span class="switch-track"><span class="switch-thumb"></span></span>
+        </label>
+      </div>
+    </header>
+
+    <!-- 窄屏模式 Tab 导航（宽屏自动隐藏，展示左右双栏） -->
+    <nav id="tabNav" class="tab-nav" aria-label="视图切换">
+      <button type="button" class="tab-btn active" data-tab="config">
+        <span>调度配置</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="monitor">
+        <span>工作进度</span>
+        <span id="runningBadge" class="tab-count hidden">0</span>
+      </button>
+    </nav>
+
+    <!-- 运行中快捷横幅（窄屏停留在配置页且有任务运行时显示） -->
+    <button id="liveBanner" type="button" class="live-banner hidden">
+      <span class="spinner-dot"></span>
+      <span id="liveBannerText" class="live-banner-text">ChatGPT 正在执行任务...</span>
+      <span class="live-banner-cta">查看过程 →</span>
+    </button>
+
+    <!-- 主网格：宽屏左右双栏，窄屏按 Tab 切换 -->
+    <div id="workspaceGrid" class="workspace-grid tab-config">
+      <!-- 左栏：调度配置 -->
+      <section class="panel-col col-config" id="colConfig">
+        <!-- 动态订阅额度卡片（自动适配 Pro 100 单周额度 / Plus 双窗口 / 无限额度） -->
+        <div id="quotaCard" class="glass-card quota-card hidden"></div>
+
+        <!-- 实时性能遥测卡片（tok/s · 缓存命中率 · 上下文 · 思考占比） -->
+        <div id="telemetryCard" class="glass-card telemetry-card hidden">
+          <div class="tele-grid">
+            <div class="tele-cell">
+              <span class="tele-label">生成速度</span>
+              <span id="tSpeed" class="tele-val">--</span>
+              <span id="tSpeedSub" class="tele-sub">等待请求</span>
+            </div>
+            <div class="tele-cell">
+              <span class="tele-label">缓存命中</span>
+              <span id="tCache" class="tele-val">--</span>
+              <span id="tCacheSub" class="tele-sub">累计 --</span>
+            </div>
+            <div class="tele-cell">
+              <span class="tele-label">上下文</span>
+              <span id="tCtx" class="tele-val">--</span>
+              <span id="tCtxSub" class="tele-sub">--</span>
+            </div>
+            <div class="tele-cell">
+              <span class="tele-label">思考占比</span>
+              <span id="tReason" class="tele-val ultra">--</span>
+              <span id="tReasonSub" class="tele-sub">--</span>
+            </div>
+          </div>
+          <div id="teleFoot" class="tele-foot">本会话暂无统计</div>
+        </div>
+
+        <div id="controlsCard" class="glass-card controls-stack">
+          <!-- 执行模型（自定义手风琴列表，彻底无原生 select） -->
+          <div class="field">
+            <div class="field-header">
+              <span class="field-label">执行模型</span>
+              <span id="modelHint" class="field-hint">点击展开当前订阅可用模型</span>
+            </div>
+            <div class="model-row">
+              <button id="modelBtn" type="button" class="model-trigger" aria-expanded="false">
+                <div class="model-trigger-main">
+                  <div class="model-trigger-top">
+                    <span id="curModelName" class="model-name">GPT-6.3-Astra</span>
+                    <span id="curModelTag" class="m-tag latest">最新</span>
+                  </div>
+                  <span id="curModelDesc" class="model-desc">最新旗舰 · 深度直觉推理，支持 7 档含持久模式</span>
+                </div>
+                <svg class="model-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M4.5 6.5L8 10L11.5 6.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+              <button id="refreshBtn" type="button" class="icon-btn" title="刷新订阅、模型与额度状态">
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M13.5 8A5.5 5.5 0 1 1 11.89 4.11M13.5 2.5V5.5H10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </div>
+            <div id="modelDrawer" class="model-drawer">
+              <div class="model-drawer-inner">
+                <div id="modelList" class="model-list"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 星尘能量思考档位滑块 -->
+          <div class="field">
+            <div class="ces-ag-effort-row effort-row" id="effortRow" title="拖动或点击调节思考档位 · 右键可自定义动效与风格">
+              <div class="ces-ag-effort-head">
+                <span class="ces-ag-effort-title">思考档位</span>
+                <span class="ces-ag-effort-value" id="effortVal">中</span>
+              </div>
+              <div class="ces-inline" id="effortSlot"></div>
+              <div class="effort-scale" id="effortScale"></div>
+              <div class="effort-tip" id="effortTip">速度与质量均衡（日常推荐）</div>
+            </div>
+          </div>
+
+          <!-- 服务速度档位（Codex v0.180 原生 Service Tier） -->
+          <div class="field">
+            <div class="field-header">
+              <span class="field-label">服务速度档位</span>
+              <span class="field-hint">调节响应延迟与额度消耗策略</span>
+            </div>
+            <div id="serviceTierGroup" class="tier-grid" role="radiogroup" aria-label="服务速度档位">
+              <button type="button" class="tier-card" data-stier="default">
+                <span class="tier-title">标准</span>
+                <span class="tier-desc">默认均衡队列</span>
+              </button>
+              <button type="button" class="tier-card" data-stier="fast">
+                <span class="tier-title">⚡ 极速</span>
+                <span class="tier-desc">低延迟优先响应</span>
+              </button>
+              <button type="button" class="tier-card" data-stier="flex">
+                <span class="tier-title">省额</span>
+                <span class="tier-desc">弹性队列更省额</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 沙箱权限（3 张可视化卡片，彻底告别原生白底下拉） -->
+          <div class="field">
+            <div class="field-header">
+              <span class="field-label">沙箱权限</span>
+              <span class="field-hint">控制 ChatGPT 本地文件与命令边界</span>
+            </div>
+            <div id="sandboxCards" class="sandbox-grid" role="radiogroup" aria-label="沙箱权限">
+              <button type="button" class="sb-card" data-sb="workspace-write">
+                <div class="sb-card-top">
+                  <svg class="sb-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M11.5 2.5L13.5 4.5L5.5 12.5H3.5V10.5L11.5 2.5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+                  </svg>
+                  <span class="sb-title">读写工作区</span>
+                  <span class="sb-rec">推荐</span>
+                </div>
+                <span class="sb-desc">仅修改项目内文件</span>
+              </button>
+
+              <button type="button" class="sb-card" data-sb="read-only">
+                <div class="sb-card-top">
+                  <svg class="sb-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M1.8 8C3.2 5.2 5.4 3.8 8 3.8C10.6 3.8 12.8 5.2 14.2 8C12.8 10.8 10.6 12.2 8 12.2C5.4 12.2 3.2 10.8 1.8 8Z" stroke="currentColor" stroke-width="1.4"/>
+                    <circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.4"/>
+                  </svg>
+                  <span class="sb-title">仅只读分析</span>
+                </div>
+                <span class="sb-desc">禁止写入，安全审计</span>
+              </button>
+
+              <button type="button" class="sb-card" data-sb="danger-full-access">
+                <div class="sb-card-top">
+                  <svg class="sb-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M9 1.8L3.8 9H8L7 14.2L12.2 7H8L9 1.8Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+                  </svg>
+                  <span class="sb-title">完全权限</span>
+                </div>
+                <span class="sb-desc">不限路径与命令</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Git Worktree 独立开关行 -->
+          <div class="field">
+            <div class="wt-row" id="wtRow" role="button" tabindex="0" aria-pressed="false">
+              <div class="wt-left">
+                <span class="wt-title">Git Worktree 隔离执行</span>
+                <span class="wt-desc">开启后每次派单自动在独立分支目录运行，支持多任务并发防冲突</span>
+              </div>
+              <span class="mini-switch">
+                <span class="mini-thumb"></span>
+              </span>
+            </div>
+          </div>
+
+          <!-- 底部同步状态 -->
+          <footer class="config-foot">
+            <span id="saveToast" class="save-toast">就绪</span>
+            <span id="syncPill" class="sync-pill">下一轮对话自动生效</span>
+          </footer>
+        </div>
+      </section>
+
+      <!-- 右栏：ChatGPT 实时工作过程与进度监视器 -->
+      <section class="panel-col col-monitor" id="colMonitor">
+        <div class="glass-card monitor-card">
+          <div class="monitor-head">
+            <div class="monitor-title-group">
+              <h2 class="monitor-title">实时工作进度</h2>
+              <span id="monitorStatusPill" class="mon-pill idle">空闲中</span>
+            </div>
+            <div class="monitor-actions">
+              <div class="scope-seg" role="tablist" aria-label="任务范围">
+                <button type="button" class="scope-btn active" data-scope="current">当前对话</button>
+                <button type="button" class="scope-btn" data-scope="all">全部<span id="otherActiveBadge" class="scope-dot hidden">0</span></button>
+              </div>
+              <button id="refreshRunsBtn" type="button" class="mini-btn" title="立即刷新任务进度">刷新</button>
+              <button id="clearRunsBtn" type="button" class="mini-btn ghost" title="清空当前范围已完成的历史记录">清空</button>
+            </div>
+          </div>
+
+          <!-- 运行中的任务容器 -->
+          <div id="activeRunsArea" class="runs-section"></div>
+
+          <!-- 历史任务记录容器 -->
+          <div class="history-header">
+            <span class="history-title">最近执行记录</span>
+            <span id="historyCount" class="history-count">0 条</span>
+          </div>
+          <div id="recentRunsArea" class="history-list"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+/*__INLINE_JS__*/
+  </script>
+</body>
+</html>

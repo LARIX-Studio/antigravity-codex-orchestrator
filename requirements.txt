@@ -1,0 +1,2 @@
+# MCP App Server dependency for server/codex_mcp_app.py
+mcp>=1.9.0

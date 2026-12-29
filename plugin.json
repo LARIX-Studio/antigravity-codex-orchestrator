@@ -1,0 +1,12 @@
+{
+  "name": "codex-orchestrator",
+  "displayName": "Codex 力工调度",
+  "version": "2.0.0",
+  "description": "让 Antigravity (Gemini 4) 指挥本机 ChatGPT (Codex CLI) 干活：自动识别 Pro 100 / Pro 200 / Plus 订阅与动态额度窗口、7 档星尘思考滑块、服务速度档位与按对话独立隔离的实时进度面板。",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开 ChatGPT 力工控制面板",
+    "用当前配置的 ChatGPT 模型帮我重构代码并验收",
+    "检查本机 Codex 订阅状态和可用模型"
+  ]
+}

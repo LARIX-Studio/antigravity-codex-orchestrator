@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "codex-panel": {
+      "command": "python",
+      "args": [
+        "${PLUGIN_ROOT}/server/codex_mcp_app.py",
+        "--data-dir",
+        "${PLUGIN_DATA}"
+      ]
+    }
+  }
+}
